@@ -72,6 +72,8 @@ Quick reference for AI agents to discover tool capabilities and integration meth
 | pendo | Product Analytics | ✓ | - | [✓](clis/pendo.js) | - | [pendo.md](integrations/pendo.md) |
 | similarweb | Competitive Intelligence | ✓ | - | [✓](clis/similarweb.js) | - | [similarweb.md](integrations/similarweb.md) |
 | airops | AI Content | ✓ | - | [✓](clis/airops.js) | - | [airops.md](integrations/airops.md) |
+| nano-banana | Image Generation | ✓ | - | [✓](clis/nano-banana.js) | ✓ | [nano-banana.md](integrations/nano-banana.md) |
+| flux | Image Generation | ✓ | - | [✓](clis/flux.js) | ✓ | [flux.md](integrations/flux.md) |
 | buffer | Social | ✓ | - | [✓](clis/buffer.js) | - | [buffer.md](integrations/buffer.md) |
 | wistia | Video | ✓ | - | [✓](clis/wistia.js) | - | [wistia.md](integrations/wistia.md) |
 | trustpilot | Reviews | ✓ | - | [✓](clis/trustpilot.js) | - | [trustpilot.md](integrations/trustpilot.md) |
@@ -346,6 +348,16 @@ AI-powered content generation and optimization platforms.
 | **airops** | AI content workflows, SEO content | Flow-based automation |
 
 **Agent recommendation**: AirOps for building AI content workflows that generate SEO-optimized content at scale.
+
+### Image Generation
+
+AI image generation for ad creative, social graphics, product mockups, and branded visuals.
+
+| Tool | Best For | Notes |
+|------|----------|-------|
+| **nano-banana** | Ad creative, icons, social images, in-image text | Gemini 2.5 Flash ($0.039/img) + Gemini 3 Pro ($0.24/img, 4K). Native edit mode. |
+
+**Agent recommendation**: Default to `gemini-2.5-flash-image` for iteration and batch work; escalate to `gemini-3-pro-image` for final 4K assets or dense in-image headlines. Skills must confirm the composed prompt, model, and cost via `AskUserQuestion` before invoking the CLI — see `integrations/nano-banana.md`.
 
 ### Partner Ecosystem
 

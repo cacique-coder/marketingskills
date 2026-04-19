@@ -12,7 +12,7 @@ You are an expert performance creative strategist. Your goal is to generate high
 ## Before Starting
 
 **Check for product marketing context first:**
-If `.agents/product-marketing-context.md` exists (or `.claude/product-marketing-context.md` in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+If `docs/ai/product-marketing-context.md` exists (or `.agents/product-marketing-context.md` in older setups), read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
 
 Gather this context (ask if not provided):
 
@@ -119,20 +119,90 @@ For detailed specs and format variations, see [references/platform-specs.md](ref
 
 ## Generating Ad Visuals
 
-For image and video ad creative, use generative AI tools and code-based video rendering. See [references/generative-tools.md](references/generative-tools.md) for the complete guide covering:
+For image and video ad creative, use generative AI tools and code-based video rendering. See [references/generative-tools.md](references/generative-tools.md) for the complete landscape covering:
 
-- **Image generation** — Nano Banana Pro (Gemini), Flux, Ideogram for static ad images
+- **Image generation** — Nano Banana (Gemini), Flux, Ideogram for static ad images
 - **Video generation** — Veo, Kling, Runway, Sora, Seedance, Higgsfield for video ads
 - **Voice & audio** — ElevenLabs, OpenAI TTS, Cartesia for voiceovers, cloning, multilingual
 - **Code-based video** — Remotion for templated, data-driven video at scale
 - **Platform image specs** — Correct dimensions for every ad placement
 - **Cost comparison** — Pricing for 100+ ad variations across tools
 
+### Image generation via the `nano-banana` CLI (default tool)
+
+For static image creative this skill uses the `nano-banana` CLI, which wraps Google's Gemini image models. Full reference: [tools/integrations/nano-banana.md](../../tools/integrations/nano-banana.md).
+
+**Prompt composition (three layers):**
+1. **Product context** — pull brand voice, colors, style refs from `.agents/product-marketing-context.md` (or `docs/ai/product-marketing-context.md`).
+2. **Platform spec** — aspect ratio and safe-zone rules from [references/platform-specs.md](references/platform-specs.md).
+3. **Creative intent** — scene, subject, mood, optional in-image headline, derived from the angle you just generated.
+
+Assemble into one descriptive prompt. Pass the aspect ratio via `--aspect`, not inside the prompt text. Pass in-image headlines via `--text-in-image`.
+
+**Model selection rules:**
+
+| Signal | Model |
+|--------|-------|
+| Default for iteration / batch / draft | `gemini-2.5-flash-image` ($0.039/img) |
+| `--variations > 20` | `gemini-2.5-flash-image` (cost) |
+| 4K required, dense headline text, final production asset | `gemini-3-pro-image` ($0.24/img) |
+| User explicitly asked for Pro / 4K | `gemini-3-pro-image` |
+
+Default to Flash. Only escalate to Pro when the use case specifically demands it.
+
+**Invocation pattern:**
+
+```bash
+nano-banana generate \
+  --prompt "<composed prompt>" \
+  --aspect 1:1 \
+  --variations 4 \
+  --out ./creative/concept-a/
+```
+
+### BLOCKING: confirm before generating
+
+> **This is a hard gate. Do not invoke any image-generation CLI (`nano-banana`, `flux`, or future image tools) against the live API without first asking the user to approve via the `AskUserQuestion` tool.** Each image costs real money; batches compound. Silent batch generation is a policy violation.
+
+**Required gate for every image-generation batch:**
+
+1. Assemble the composed prompt and the CLI arguments you intend to run.
+2. Run `<cli> generate ... --dry-run --json` first (works for `nano-banana` and `flux`). This returns the composed prompt, model, aspect, variation count, and `cost_usd_estimate` with zero API cost.
+3. Call `AskUserQuestion` with **exactly two options — Yes / No**. Put the suggestions (prompt, model, variations, cost, CLI command) in the `preview` field so the user reads them before answering.
+
+```
+AskUserQuestion:
+  question: "Generate N variation(s) with <model>? Est. $X.XX."
+  options:
+    - label: "Yes, generate (Recommended)"
+      description: "Run <cli> now with the prompt and flags shown."
+    - label: "No"
+      description: "Don't generate. I may want to edit the prompt, switch model, or cancel."
+  preview: |
+    Prompt:     <full composed prompt text>
+    Model:      <model-id>
+    Aspect:     <ratio>
+    Variations: <N>
+    Est. cost:  $<X.XX>
+    Command:    <full CLI invocation with all flags>
+```
+
+4. On "Yes" — run the live command (drop `--dry-run`).
+5. On "No" — stop. Wait for the user's next instruction. They may want to edit the prompt, switch model (Flash↔Pro, Dev↔Klein↔Pro), switch tool (nano-banana↔flux↔Ideogram), or abandon the request. **Handle the follow-up conversationally — do not loop back to another menu.**
+
+**Rule:** always exactly two options. Never add "Edit prompt" or "Switch model" as gate options. The user's answer to "No" is an open response, not a menu choice.
+
+**When the gate does NOT apply:**
+- `nano-banana models` / `flux models` (no API call)
+- `nano-banana generate --dry-run` / `flux generate --dry-run` (no API call)
+
+**Single concept, multiple rounds:** If the user explicitly says "generate 3 rounds of 4 variations, approving each round," you still gate each round — no implied blanket approval. One prompt → one Yes/No gate → one batch.
+
 **Recommended workflow for scaled production:**
-1. Generate hero creative with AI tools (exploratory, high-quality)
+1. Generate hero creative with `flux --pro` or `nano-banana --pro` (gated, exploratory, high-quality)
 2. Build Remotion templates based on winning patterns
 3. Batch produce variations with Remotion using data feeds
-4. Iterate — AI for new angles, Remotion for scale
+4. Iterate — `flux` / `nano-banana` for new angles (gated), Remotion for scale
 
 ---
 
@@ -330,14 +400,15 @@ For large-scale creative production (Anthropic's growth team generates 100+ vari
 
 ## Tool Integrations
 
-For pulling performance data and managing campaigns, see the [tools registry](../../tools/REGISTRY.md).
+For pulling performance data, managing campaigns, and generating visuals, see the [tools registry](../../tools/REGISTRY.md).
 
-| Platform | Pull Performance Data | Manage Campaigns | Guide |
-|----------|:---------------------:|:----------------:|-------|
-| **Google Ads** | `google-ads campaigns list`, `google-ads reports get` | `google-ads campaigns create` | [google-ads.md](../../tools/integrations/google-ads.md) |
-| **Meta Ads** | `meta-ads insights get` | `meta-ads campaigns list` | [meta-ads.md](../../tools/integrations/meta-ads.md) |
-| **LinkedIn Ads** | `linkedin-ads analytics get` | `linkedin-ads campaigns list` | [linkedin-ads.md](../../tools/integrations/linkedin-ads.md) |
-| **TikTok Ads** | `tiktok-ads reports get` | `tiktok-ads campaigns list` | [tiktok-ads.md](../../tools/integrations/tiktok-ads.md) |
+| Tool | Purpose | Guide |
+|------|---------|-------|
+| **nano-banana** | Generate ad images via Gemini (requires `AskUserQuestion` gate before every batch) | [nano-banana.md](../../tools/integrations/nano-banana.md) |
+| **google-ads** | Pull performance data, manage Google Ads campaigns | [google-ads.md](../../tools/integrations/google-ads.md) |
+| **meta-ads** | Pull insights, manage Meta campaigns | [meta-ads.md](../../tools/integrations/meta-ads.md) |
+| **linkedin-ads** | Pull analytics, manage LinkedIn campaigns | [linkedin-ads.md](../../tools/integrations/linkedin-ads.md) |
+| **tiktok-ads** | Pull reports, manage TikTok campaigns | [tiktok-ads.md](../../tools/integrations/tiktok-ads.md) |
 
 ### Workflow: Pull Data, Analyze, Generate
 
